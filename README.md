@@ -6,8 +6,9 @@ Flask web app and JSON API that flags a URL as phishing or legitimate, using a s
 
 ```
 pip install -r requirements.txt
-python train.py                  # writes model.joblib
-python app.py                    # http://127.0.0.1:5000
+python train.py                  # trains on the real dataset, writes models/model.joblib + models/metrics.json
+streamlit run app.py             # Streamlit UI: paste a URL, get phishing/safe with confidence
+python api.py                    # Flask page + JSON API at http://127.0.0.1:5000
 pytest
 ```
 
@@ -15,12 +16,26 @@ API: `POST /api/predict` with `{"url": "..."}` returns `{"phishing": true, "prob
 
 ## Data
 
-`python train.py` with no arguments trains on a small synthetic dataset, so the demo works offline. Its 100% score is NOT a real result. For a real result, download a labelled URL dataset (for example PhishTank / Kaggle "Phishing Site URLs") as a CSV with columns `url,label` (1 = phishing) and run `python train.py --data urls.csv`. Put the real F1 score here.
+Real data: the **PhiUSIIL Phishing URL Dataset** (Prasad & Chandra, 2023, UCI Machine Learning Repository, id 967): 235,795 URLs, 100,945 phishing and 134,850 legitimate. `data/phiusiil_urls.csv.gz` keeps only the raw URL and label from it, relabelled to this repo's convention (1 = phishing; PhiUSIIL itself uses 1 = legitimate). Features are computed from the raw URL by `features.py`; none of PhiUSIIL's precomputed or page-content features are used.
+
+Split: stratified 80/20 train/test, `random_state=42` (188,636 train / 47,159 test). To train on another CSV with columns `url,label`, run `python train.py --data urls.csv`.
 
 ## Deploy
 
-Render or Railway: build `pip install -r requirements.txt && python train.py`, start `gunicorn app:app`.
+Streamlit Community Cloud: New app → repo `OMJOSHI15/phishing-url-classifier`, branch `main`, main file `app.py`. The trained model is committed in `models/`, so no training step is needed.
+
+Render or Railway (Flask API): build `pip install -r requirements.txt`, start `gunicorn api:app`.
 
 ## Results
 
-Real-dataset accuracy / F1: _fill in after training on real data_
+Held-out 20% test set (47,159 URLs) of PhiUSIIL, Random Forest (200 trees):
+
+| Metric | Score |
+|---|---|
+| Accuracy | 0.9954 |
+| Precision (phishing) | 0.9975 |
+| Recall (phishing) | 0.9916 |
+| F1 (phishing) | **0.9946** |
+| ROC-AUC | 0.9968 |
+
+Numbers are in `models/metrics.json`, reproduced by `python train.py`.

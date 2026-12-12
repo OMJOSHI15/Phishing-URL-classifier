@@ -1,51 +1,36 @@
-"""Train the classifier.
+"""Train the classifier on the real PhiUSIIL Phishing URL Dataset.
 
 Usage:
-  python train.py                  # demo: trains on a synthetic dataset
-  python train.py --data urls.csv  # real data: CSV with columns url,label (1 = phishing, 0 = legit)
+  python train.py                  # trains on data/phiusiil_urls.csv.gz
+  python train.py --data urls.csv  # any CSV with columns url,label (1 = phishing, 0 = legit)
 """
 import argparse
-import random
+import json
 
 import joblib
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import classification_report
+from sklearn.metrics import accuracy_score, classification_report, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 
 from features import extract
 
-LEGIT = ["google.com", "github.com", "wikipedia.org", "amazon.in", "youtube.com", "stackoverflow.com",
-         "linkedin.com", "microsoft.com", "python.org", "charusat.ac.in", "flipkart.com", "nptel.ac.in"]
-PATHS = ["", "/", "/about", "/docs/intro", "/search?q=python", "/blog/2026/post-1", "/in/someone", "/courses/ml"]
-BRANDS = ["paypal", "sbi", "hdfc", "amazon", "google", "microsoft", "netflix"]
-TLDS = ["xyz", "top", "tk", "ru", "info", "click"]
-
-
-def synthetic(n=3000, seed=0):
-    r = random.Random(seed)
-    rows = []
-    for _ in range(n):
-        rows.append(("https://www." + r.choice(LEGIT) + r.choice(PATHS), 0))
-        b, t = r.choice(BRANDS), r.choice(TLDS)
-        kind = r.randint(0, 2)
-        if kind == 0:
-            u = f"http://{b}-{r.choice(['secure', 'login', 'verify'])}-{r.randint(10, 9999)}.{t}/signin/confirm?id={r.randint(1, 10**8)}"
-        elif kind == 1:
-            u = f"http://{r.randint(1, 255)}.{r.randint(0, 255)}.{r.randint(0, 255)}.{r.randint(1, 255)}/{b}/account/update.php"
-        else:
-            u = f"https://{b}.com.{r.choice(['secure-login', 'verify-account'])}.{t}/password/reset@{r.randint(100, 999)}"
-        rows.append((u, 1))
-    return pd.DataFrame(rows, columns=["url", "label"])
-
-
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data")
-    df = pd.read_csv(ap.parse_args().data) if ap.parse_args().data else synthetic()
+    ap.add_argument("--data", default="data/phiusiil_urls.csv.gz")
+    df = pd.read_csv(ap.parse_args().data)
     X = [extract(u) for u in df["url"]]
     Xtr, Xte, ytr, yte = train_test_split(X, df["label"], test_size=0.2, random_state=42, stratify=df["label"])
-    model = RandomForestClassifier(n_estimators=200, random_state=42).fit(Xtr, ytr)
-    print(classification_report(yte, model.predict(Xte), target_names=["legit", "phishing"]))
-    joblib.dump(model, "model.joblib")
-    print("saved model.joblib")
+    model = RandomForestClassifier(n_estimators=200, random_state=42, n_jobs=-1).fit(Xtr, ytr)
+    pred, prob = model.predict(Xte), model.predict_proba(Xte)[:, 1]
+    print(classification_report(yte, pred, target_names=["legit", "phishing"], digits=4))
+    metrics = {
+        "rows": len(df), "train_rows": len(ytr), "test_rows": len(yte),
+        "accuracy": accuracy_score(yte, pred), "precision": precision_score(yte, pred),
+        "recall": recall_score(yte, pred), "f1": f1_score(yte, pred), "roc_auc": roc_auc_score(yte, prob),
+    }
+    metrics = {k: round(v, 4) if isinstance(v, float) else v for k, v in metrics.items()}
+    print(json.dumps(metrics, indent=2))
+    joblib.dump(model, "models/model.joblib", compress=3)
+    json.dump(metrics, open("models/metrics.json", "w"), indent=2)
+    print("saved models/model.joblib and models/metrics.json")

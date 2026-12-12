@@ -1,0 +1,10 @@
+{
+  "rows": 235795,
+  "train_rows": 188636,
+  "test_rows": 47159,
+  "accuracy": 0.9954,
+  "precision": 0.9975,
+  "recall": 0.9916,
+  "f1": 0.9946,
+  "roc_auc": 0.9968
+}
